@@ -31,6 +31,9 @@ export function useMarketResults(
   const [view, setView] = useState<MarketResponse>({ status: "refreshing" });
   const [attempt, setAttempt] = useState(0);
   const automatic = useRef({ key: "", count: 0 });
+  // Set when a request actually starts, so a cancelled dev double-mount
+  // does not turn the first request into a debounced one.
+  const requestStarted = useRef(false);
   const retryIntent = useRef<{ key: string; nonce: number } | null>(null),
     retryNonce = useRef(0);
   const key = JSON.stringify({
@@ -116,6 +119,7 @@ export function useMarketResults(
     }
     if (cached) reviewCache.delete(key);
     const timer = window.setTimeout(() => {
+      requestStarted.current = true;
       setView((previous) =>
         previous.series
           ? { ...previous, status: "refreshing" }
@@ -223,7 +227,9 @@ export function useMarketResults(
           reader?.releaseLock();
         }
       })();
-    }, 250);
+      // The first request for this card starts immediately; later input
+      // changes (range, edits) are still debounced.
+    }, requestStarted.current ? 250 : 0);
     return () => {
       window.clearTimeout(timer);
       if (exitTimer !== undefined) window.clearTimeout(exitTimer);
