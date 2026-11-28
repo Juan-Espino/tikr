@@ -140,11 +140,12 @@ export function PageSkeleton({
     >
       <span className="sr-only">{label}</span>
       <div aria-hidden="true">
-        <header className="border-border flex items-center justify-between border-b px-5 py-5 md:px-10">
+        <header className="border-border flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4 md:px-9">
           <Skeleton className="h-8 w-20" />
-          <div className="flex gap-3">
-            <Skeleton className="h-10 w-24" />
-            <Skeleton className="size-10 rounded-full" />
+          <div className="flex flex-wrap items-center gap-2">
+            <Skeleton className="size-11 rounded-full" />
+            {page !== "dashboard" && <Skeleton className="h-10 w-28" />}
+            <Skeleton className="h-10 w-40" />
           </div>
         </header>
         {page === "landing" ? (
@@ -160,32 +161,54 @@ export function PageSkeleton({
             </div>
             <Skeleton className="mx-auto aspect-square w-full max-w-[440px] rounded-full" />
           </div>
-        ) : (
-          <div className="mx-auto max-w-7xl space-y-8 px-5 py-10 md:px-9">
-            <div className="flex justify-between gap-6">
-              <Skeleton className="h-9 w-52" />
-              <Skeleton className="h-10 w-32" />
+        ) : page === "portfolio" ? (
+          /* Mirrors PortfolioPage inside a non-centered AppShell. */
+          <div className="mx-auto max-w-7xl px-5 py-8 md:px-9 md:py-12">
+            <Skeleton className="mb-5 h-5 w-32" />
+            <div className="mb-8 space-y-3">
+              <Skeleton className="h-3 w-36" />
+              <Skeleton className="h-9 w-64 max-w-full" />
+              <Skeleton className="h-4 w-72 max-w-full" />
             </div>
-            <Skeleton className="h-10 w-64" />
-            {page === "portfolio" ? (
-              <>
-                <MarketSkeleton />
-                <div className="grid grid-cols-3 gap-3">
-                  {[0, 1, 2].map((i) => (
-                    <Skeleton key={i} className="h-24" />
-                  ))}
-                </div>
-              </>
-            ) : (
-              <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-                {[0, 1, 2].map((i) => (
-                  <div key={i} className="border-border rounded-xl border p-5">
-                    <Skeleton className="h-6 w-32" />
-                    <MarketSkeleton compact />
-                  </div>
-                ))}
+            <div className="mb-6 flex flex-wrap items-center gap-2">
+              <Skeleton className="h-10 w-20" />
+              <Skeleton className="h-10 w-24" />
+            </div>
+            <section className="border-border bg-card rounded-xl border p-5 md:p-7">
+              <Skeleton className="h-6 w-48" />
+              <Skeleton className="mt-3 h-3 w-64 max-w-full" />
+              <div className="my-5 flex flex-wrap items-center gap-3">
+                <Skeleton className="h-10 w-28" />
+                <Skeleton className="h-10 w-36" />
+                <Skeleton className="h-10 w-full sm:w-72" />
               </div>
-            )}
+              <MarketSkeleton />
+            </section>
+          </div>
+        ) : (
+          /* Mirrors Dashboard inside AppShell `centered`, so the cards sit
+             in the same vertical position as the real ones. */
+          <div className="mx-auto min-h-[calc(100svh-81px)] max-w-7xl content-center px-5 py-8 md:px-9 md:py-12">
+            <Skeleton className="h-3 w-40" />
+            <Skeleton className="mt-3 h-4 w-72 max-w-full" />
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <Skeleton className="h-10 w-28" />
+              <Skeleton className="h-10 w-full sm:w-72" />
+            </div>
+            <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {[0, 1, 2].map((i) => (
+                <div
+                  key={i}
+                  className="border-border bg-card flex min-h-[400px] flex-col rounded-xl border p-5 md:p-6"
+                >
+                  <div className="flex min-h-10 items-center">
+                    <Skeleton className="h-6 w-32" />
+                  </div>
+                  <Skeleton className="mt-1 h-3 w-48 max-w-full" />
+                  <MarketSkeleton compact />
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>
