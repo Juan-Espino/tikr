@@ -1,8 +1,5 @@
 import "~/styles/globals.css";
 import { Toaster } from "~/components/ui/sonner";
-import { DemoPortfoliosProvider } from "~/providers/demo-portfolios-provider";
-import { AuthProvider } from "~/providers/auth-provider";
-import { LandingSurface } from "~/components/landing-surface";
 
 import { Analytics } from "@vercel/analytics/next";
 import { type Metadata } from "next";
@@ -23,17 +20,15 @@ const manrope = Manrope({
   variable: "--font-manrope-sans",
 });
 
+// Providers live in the (site) and (app) group layouts so public pages stay
+// static while app routes can start with server-verified auth.
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={`${manrope.variable}`}>
       <body>
-        <AuthProvider>
-          <LandingSurface>
-            <DemoPortfoliosProvider>{children}</DemoPortfoliosProvider>
-          </LandingSurface>
-        </AuthProvider>
+        {children}
         <Toaster />
         <Analytics />
       </body>

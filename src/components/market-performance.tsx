@@ -15,7 +15,7 @@ import type { Portfolio, Range } from "~/lib/demo";
 import { HoldingReturns } from "./holding-returns";
 import { HistoryChart } from "./history-chart";
 import { readBrowserHistory, saveBrowserHistory } from "~/lib/browser-history";
-import { authClient } from "~/lib/auth-client";
+import { useSessionScope } from "~/lib/initial-auth";
 import { fetchMarket } from "~/lib/market-client-batch";
 // Only the explicitly marked synthetic review may bypass the server. Real-data
 // requests must pass the server's correction and revocation checks every time.
@@ -27,8 +27,7 @@ export function useMarketResults(
   range: Range,
   amount: string,
 ) {
-  const session = authClient.useSession();
-  const requestScope = session.data?.session.id ?? "guest";
+  const requestScope = useSessionScope();
   const [view, setView] = useState<MarketResponse>({ status: "refreshing" });
   const [attempt, setAttempt] = useState(0);
   const automatic = useRef({ key: "", count: 0 });
