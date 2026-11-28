@@ -459,14 +459,23 @@ function PortfolioContent({ initial }: { initial: Portfolio }) {
                       comparisonColors[index % comparisonColors.length]!,
                     ]),
                 )}
-                comparisons={
+                candidates={portfolios
+                  .filter((p) => p.id !== draft.id)
+                  .sort(
+                    (a, b) =>
+                      comparisonRank(a.id) - comparisonRank(b.id) ||
+                      a.id.localeCompare(b.id),
+                  )}
+                comparisons={(state) => (
                   <PortfolioComparisons
                     portfolios={portfolios}
                     draftId={draft.id}
                     comparison={comparison}
                     setComparison={setComparison}
+                    pending={state.pending}
+                    failed={state.failed}
                   />
-                }
+                )}
               />
             ) : !draft.holdings.length ? (
               <PortfolioEmptyState />
