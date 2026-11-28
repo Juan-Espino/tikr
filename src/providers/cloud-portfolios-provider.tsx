@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
   useConvexAuth,
@@ -18,6 +18,7 @@ import {
   TRIAL_KEY,
 } from "~/lib/trial";
 import { authClient } from "~/lib/auth-client";
+import { InitialAuthContext, type InitialPortfolios } from "~/lib/initial-auth";
 import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
 import { PortfolioAutosave } from "~/lib/portfolio-autosave";
@@ -96,11 +97,37 @@ export function CloudPortfoliosProvider({
   const auth = useConvexAuth();
   const connection = useConvexConnectionState();
   const [sessionKey] = useState(() => crypto.randomUUID());
-  const { results, status, loadMore } = usePaginatedQuery(
+  const livePage = usePaginatedQuery(
     api.portfolios.list,
     auth.isAuthenticated ? { sessionKey } : "skip",
     { initialNumItems: 100 },
   );
+  // Server-rendered rows for this account stand in until the live query's
+  // first page arrives; after that the reactive results are authoritative.
+  const initial = useContext(InitialAuthContext);
+  const [streamed, setStreamed] = useState<InitialPortfolios | null>(null);
+  useEffect(() => {
+    if (initial?.userId !== accountId) return;
+    let current = true;
+    initial.portfolios.then(
+      (rows) => current && setStreamed(rows),
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [initial, accountId]);
+  // Never fall back to page-load rows once live data has been seen: a later
+  // reload of the query (e.g. re-authentication) must not resurrect stale rows.
+  const sawLive = useRef(false);
+  if (livePage.status !== "LoadingFirstPage") sawLive.current = true;
+  const seed =
+    !sawLive.current && livePage.status === "LoadingFirstPage"
+      ? streamed
+      : null;
+  const results = seed ?? livePage.results;
+  const status = seed ? ("Exhausted" as const) : livePage.status;
+  const { loadMore } = livePage;
   // The auth provider may briefly be transitioning JWTs during an account switch.
   // Show rows only when the server-verified account matches this mounted session.
   const accountResults = results.filter(

@@ -1,6 +1,8 @@
 "use client";
 import { createContext, useContext } from "react";
+import type { FunctionReturnType } from "convex/server";
 import { authClient } from "~/lib/auth-client";
+import type { api } from "../../convex/_generated/api";
 
 // Server-verified starting auth for app routes. It lets the Convex client and
 // the portfolio providers start at hydration instead of waiting for the
@@ -11,7 +13,15 @@ export type InitialAuth = {
   userId: string;
   sessionId: string;
   expiresAt: number;
+  /**
+   * Streams the complete first page of the account's portfolios (null to wait
+   * for the live query). Never awaited on the server, so it cannot delay the page.
+   */
+  portfolios: Promise<InitialPortfolios | null>;
 };
+export type InitialPortfolios = FunctionReturnType<
+  typeof api.portfolios.list
+>["page"];
 export const InitialAuthContext = createContext<InitialAuth | null>(null);
 
 export type ActiveSession = {

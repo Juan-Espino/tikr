@@ -1,8 +1,10 @@
 import "server-only";
 import { convexBetterAuthNextJs } from "@convex-dev/better-auth/nextjs";
 import { getSessionCookie } from "better-auth/cookies";
+import { fetchQuery } from "convex/nextjs";
 import { headers } from "next/headers";
-import type { InitialAuth } from "./initial-auth";
+import { api } from "../../convex/_generated/api";
+import type { InitialAuth, InitialPortfolios } from "./initial-auth";
 
 const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
 const convexSiteUrl = process.env.NEXT_PUBLIC_CONVEX_SITE_URL;
@@ -33,6 +35,25 @@ function claims(token: string) {
   }
 }
 
+// The first page of the account's portfolios, so cards (and their market
+// requests) can render at hydration. Convex verifies the token and the owner;
+// rows carry the server-verified sessionAccountId the client filters on.
+// Only a complete list is used; larger accounts wait for the live query.
+async function firstPortfolioPage(
+  token: string,
+): Promise<InitialPortfolios | null> {
+  try {
+    const result = await fetchQuery(
+      api.portfolios.list,
+      { paginationOpts: { numItems: 100, cursor: null }, sessionKey: "ssr" },
+      { token, url: convexUrl },
+    );
+    return result.isDone ? result.page : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Starting auth for app routes, or null for guests and on any failure. */
 export async function getInitialAuth(): Promise<InitialAuth | null> {
   if (!server) return null;
@@ -48,6 +69,9 @@ export async function getInitialAuth(): Promise<InitialAuth | null> {
       userId: parsed.sub,
       sessionId: parsed.sessionId,
       expiresAt: parsed.exp * 1000,
+      // Not awaited: the page streams and hydrates immediately, and the rows
+      // are used only if they arrive before the live Convex query.
+      portfolios: firstPortfolioPage(token),
     };
   } catch {
     return null;
