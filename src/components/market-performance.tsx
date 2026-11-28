@@ -118,6 +118,9 @@ export function useMarketResults(
       };
     }
     if (cached) reviewCache.delete(key);
+    // The first request for this card starts immediately; later input
+    // changes (range, edits) are still debounced.
+    const delay = requestStarted.current ? 250 : 0;
     const timer = window.setTimeout(() => {
       requestStarted.current = true;
       setView((previous) =>
@@ -227,9 +230,7 @@ export function useMarketResults(
           reader?.releaseLock();
         }
       })();
-      // The first request for this card starts immediately; later input
-      // changes (range, edits) are still debounced.
-    }, requestStarted.current ? 250 : 0);
+    }, delay);
     return () => {
       window.clearTimeout(timer);
       if (exitTimer !== undefined) window.clearTimeout(exitTimer);
