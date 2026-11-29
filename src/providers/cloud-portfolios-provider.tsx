@@ -85,11 +85,15 @@ export function CloudPortfoliosProvider({
   sessionFence,
   accountId,
   suspended = false,
+  sessionFailed = false,
 }: {
   children: ReactNode;
   sessionFence: string;
   accountId: string;
   suspended?: boolean;
+  // Only a failed session check hides private rows. A pending check (e.g. while
+  // the server-verified session hydrates) keeps them visible; writes still wait.
+  sessionFailed?: boolean;
 }) {
   const router = useRouter();
   const client = useConvex();
@@ -171,9 +175,10 @@ export function CloudPortfoliosProvider({
       mounted.current = false;
     };
   }, [accountId]);
-  const portfolios = auth.isAuthenticated
-    ? accountResults.map(cloudPortfolio)
-    : [];
+  // Server-verified seed rows are usable before the client's Convex auth
+  // handshake finishes; otherwise rows require an authenticated client.
+  const portfolios =
+    auth.isAuthenticated || seed ? accountResults.map(cloudPortfolio) : [];
   useEffect(() => {
     if (!localReady || status !== "Exhausted" || adoptedGuest.current) return;
     adoptedGuest.current = true;
@@ -671,7 +676,7 @@ export function CloudPortfoliosProvider({
   };
   return (
     <PortfolioContext.Provider value={store}>
-      {suspended ? (
+      {sessionFailed ? (
         <div role="status" className="p-10">
           Unable to verify your session. Private portfolios are hidden; unsaved
           edits remain in this tab.{" "}
@@ -686,7 +691,7 @@ export function CloudPortfoliosProvider({
       ) : (
         children
       )}
-      {!suspended && dialog}
+      {!sessionFailed && dialog}
     </PortfolioContext.Provider>
   );
 }

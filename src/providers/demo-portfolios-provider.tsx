@@ -215,6 +215,7 @@ function AccountPortfoliosProvider({ children }: { children: ReactNode }) {
         sessionFence={activeSession.session.id}
         accountId={activeSession.user.id}
         suspended={session.isPending || !!session.error}
+        sessionFailed={!!session.error}
       >
         {children}
       </CloudPortfoliosProvider>
