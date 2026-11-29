@@ -16,7 +16,7 @@ import {
 import { toast } from "sonner";
 import { useConfirmation } from "~/components/confirmation-dialog";
 import { isExample, readTrial, writeTrial, TRIAL_KEY } from "~/lib/trial";
-import { authClient } from "~/lib/auth-client";
+import { useActiveSession, type ActiveSession } from "~/lib/initial-auth";
 import { CloudPortfoliosProvider } from "./cloud-portfolios-provider";
 import { useRouter } from "next/navigation";
 import { hasResumablePortfolio, type Portfolio } from "~/lib/demo";
@@ -179,8 +179,10 @@ function LocalPortfoliosProvider({ children }: { children: ReactNode }) {
 }
 function AccountPortfoliosProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const session = authClient.useSession();
-  const lastSession = useRef(session.data);
+  const { session, fallback } = useActiveSession();
+  // Start from the server-verified session so private portfolios load at
+  // hydration; the live session replaces it, and a signed-out result wins.
+  const lastSession = useRef<ActiveSession | null>(session.data ?? fallback);
   if (!session.isPending && !session.error) lastSession.current = session.data;
   const activeSession =
     session.isPending || session.error ? lastSession.current : session.data;
@@ -213,6 +215,7 @@ function AccountPortfoliosProvider({ children }: { children: ReactNode }) {
         sessionFence={activeSession.session.id}
         accountId={activeSession.user.id}
         suspended={session.isPending || !!session.error}
+        sessionFailed={!!session.error}
       >
         {children}
       </CloudPortfoliosProvider>

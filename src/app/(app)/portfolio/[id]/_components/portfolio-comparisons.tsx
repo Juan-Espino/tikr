@@ -1,6 +1,6 @@
 "use client";
 import type { Dispatch, SetStateAction } from "react";
-import { Check, Plus } from "lucide-react";
+import { Check, LoaderCircle, Plus } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import type { Portfolio } from "~/lib/demo";
 import { comparisonRank, comparisonColors } from "./comparison-colors";
@@ -9,11 +9,15 @@ export function PortfolioComparisons({
   draftId,
   comparison,
   setComparison,
+  pending = [],
+  failed = [],
 }: {
   portfolios: Portfolio[];
   draftId: string;
   comparison: string[];
   setComparison: Dispatch<SetStateAction<string[]>>;
+  pending?: string[];
+  failed?: string[];
 }) {
   return (
     <fieldset
@@ -66,7 +70,19 @@ export function PortfolioComparisons({
                 >
                   {p.name}
                 </span>
-                {selected ? (
+                {selected && failed.includes(p.id) ? (
+                  <span className="text-muted-foreground text-xs">
+                    Unavailable
+                  </span>
+                ) : selected && pending.includes(p.id) ? (
+                  <>
+                    <span className="sr-only">Loading</span>
+                    <LoaderCircle
+                      aria-hidden="true"
+                      className="size-4 animate-spin"
+                    />
+                  </>
+                ) : selected ? (
                   <Check aria-hidden="true" className="size-4" />
                 ) : (
                   <Plus aria-hidden="true" className="size-4" />

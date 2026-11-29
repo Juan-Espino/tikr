@@ -71,15 +71,8 @@ async function personalSource(symbols: string[]) {
     cycle = freshnessCycle(now);
   // Month-aligned five-year window keeps cache scopes stable within a month.
   const start = personalHistoryStart(cycle);
-  // A catalog outage must not discard intact historical caches. Any source load
-  // still requires a fresh validated catalog below, including on the local path.
-  const catalog = await availableCatalog([
-    ...new Set([...symbols, "SPY"]),
-  ]).catch(() =>
-    [...new Set([...symbols, "SPY"])].map((ticker) => ({ ticker })),
-  );
-  if (symbols.some((s) => !catalog.some((a) => a.ticker === s)))
-    throw Error("INVALID_INPUT");
+  // The trading calendar does not depend on the requested symbols; start it
+  // alongside the catalog lookup instead of after it (cold processes only).
   const key = `${start}:${cycle}`;
   if (personalCalendar?.key !== key) {
     const value = (async () => {
@@ -90,6 +83,15 @@ async function personalSource(symbols: string[]) {
       if (personalCalendar?.value === value) personalCalendar = undefined;
     });
   }
+  // A catalog outage must not discard intact historical caches. Any source load
+  // still requires a fresh validated catalog below, including on the local path.
+  const catalog = await availableCatalog([
+    ...new Set([...symbols, "SPY"]),
+  ]).catch(() =>
+    [...new Set([...symbols, "SPY"])].map((ticker) => ({ ticker })),
+  );
+  if (symbols.some((s) => !catalog.some((a) => a.ticker === s)))
+    throw Error("INVALID_INPUT");
   const calendar = await personalCalendar.value.catch((error: unknown) => {
     diagnose("calendar", error);
     throw error;

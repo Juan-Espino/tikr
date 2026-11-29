@@ -23,6 +23,43 @@ function prune(now: number) {
     bytes -= size(value.row);
   }
 }
+// Concurrent requests on a cold process (e.g. a dashboard opening several
+// portfolios that all include SPY) would otherwise read the same retained
+// monthly content once each, through the serialized storage queue. Content
+// rows are bound to their authoritative head root and every request still
+// validates the whole asset against the CURRENT head, so sharing one
+// in-flight read is equivalent to each request reading the same rows. A failed
+// shared read fails every waiter; it is never treated as a cache miss.
+const inflight = new Map<string, Promise<Stored[]>>();
+async function sharedContentRead(
+  storage: MarketStorage,
+  keys: string[],
+  identity: (key: string) => string,
+): Promise<Stored[]> {
+  const pending = new Set<Promise<Stored[]>>();
+  const own: string[] = [];
+  for (const key of keys) {
+    const shared = inflight.get(identity(key));
+    if (shared) pending.add(shared);
+    else own.push(key);
+  }
+  if (own.length) {
+    const request = storage.read(own);
+    for (const key of own) inflight.set(identity(key), request);
+    void request
+      .finally(() => {
+        for (const key of own)
+          if (inflight.get(identity(key)) === request)
+            inflight.delete(identity(key));
+      })
+      .catch(() => undefined);
+    pending.add(request);
+  }
+  const wanted = new Set(keys);
+  return (await Promise.all(pending))
+    .flat()
+    .filter((row) => wanted.has(row.key));
+}
 export function withDisposableHistory(
   storage: MarketStorage,
   hints: HistoryChunk[] = [],
@@ -95,7 +132,13 @@ export function withDisposableHistory(
           !memory.has(namespace + key + roots.get(key)) &&
           !incoming.has(key),
       );
-      const retained = missing.length ? await storage.read(missing) : [];
+      const retained = missing.length
+        ? await sharedContentRead(
+            storage,
+            missing,
+            (key) => namespace + key + roots.get(key),
+          )
+        : [];
       for (const key of keys.filter((key) => price(key) && modern.has(key))) {
         const root = roots.get(key);
         const candidate =

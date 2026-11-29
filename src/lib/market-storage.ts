@@ -401,8 +401,9 @@ export function convexStorage(
       if (keys.length > 80 || new Set(keys).size !== keys.length)
         throw Error("READ_LIMIT");
       const rows: Stored[] = [];
-      const batchSize = hosted() ? 80 : 8;
-      // Bound cold-cache in-flight reservations without weakening per-document bounds.
+      // Match the hosted gateway (80 keys per call). Local admission only
+      // tallies reservations (no MVP cap), and each call is still serialized.
+      const batchSize = 80;
       for (
         let offset = 0;
         offset < Math.max(1, keys.length);

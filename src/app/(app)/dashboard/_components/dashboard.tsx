@@ -16,6 +16,7 @@ import {
 
 import { useDemoPortfolios } from "~/providers/demo-portfolios-provider";
 import { AppShell } from "~/components/app-shell";
+import { PageSkeleton } from "~/components/loading-skeletons";
 import { PortfolioCard } from "./portfolio-card";
 function Disclosure() {
   return (
@@ -28,7 +29,7 @@ function Disclosure() {
   );
 }
 export default function Dashboard() {
-  const { portfolios, draft, open, cloud } = useDemoPortfolios();
+  const { portfolios, draft, open, cloud, ready } = useDemoPortfolios();
   const [range, setRange] = useState<Range>(DEFAULT_RANGE);
   const [spy, setSpy] = useState(true);
   const generation = JSON.stringify({
@@ -78,6 +79,9 @@ export default function Dashboard() {
   useEffect(() => {
     if (complete) setPrevious({ generation, results: current });
   }, [current, complete, generation]);
+  // Until the portfolio list has loaded, show the skeleton rather than the
+  // empty state ("Your saved portfolios will appear here").
+  if (!ready) return <PageSkeleton variant="dashboard" />;
   return (
     <AppShell centered dashboard>
       {" "}
@@ -134,7 +138,7 @@ export default function Dashboard() {
         ) : (
           <div
             aria-busy={waiting}
-            className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+            className="mt-8 grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3"
           >
             {[...portfolios]
               .sort(

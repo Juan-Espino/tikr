@@ -5,7 +5,7 @@ import "./guest-scenarios";
 import "./shared-refresh-scenario";
 import { SharedRefreshRetryQA } from "./shared-refresh-retry";
 import { HistoryChart } from "../../src/components/history-chart";
-import LandingPage from "../../src/app/_components/landing-page";
+import LandingPage from "../../src/app/(site)/_components/landing-page";
 import { LandingSurface } from "../../src/components/landing-surface";
 import { assets } from "../../src/lib/demo";
 import { searchCatalog } from "../../src/lib/asset-catalog";
@@ -50,9 +50,9 @@ import {
   useDemoPortfolios,
 } from "../../src/providers/demo-portfolios-provider";
 import { Toaster } from "../../src/components/ui/sonner";
-import SignInPage from "../../src/app/sign-in/_components/sign-in-page";
-import Dashboard from "../../src/app/dashboard/_components/dashboard";
-import PortfolioPage from "../../src/app/portfolio/[id]/_components/portfolio-page";
+import SignInPage from "../../src/app/(site)/sign-in/_components/sign-in-page";
+import Dashboard from "../../src/app/(app)/dashboard/_components/dashboard";
+import PortfolioPage from "../../src/app/(app)/portfolio/[id]/_components/portfolio-page";
 import { qa, subscribe, version } from "./state";
 import "../../src/styles/globals.css";
 window.__cloudQA = qa;

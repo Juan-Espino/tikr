@@ -15,7 +15,7 @@ import type { Portfolio, Range } from "~/lib/demo";
 import { HoldingReturns } from "./holding-returns";
 import { HistoryChart } from "./history-chart";
 import { readBrowserHistory, saveBrowserHistory } from "~/lib/browser-history";
-import { authClient } from "~/lib/auth-client";
+import { useSessionScope } from "~/lib/initial-auth";
 import { fetchMarket } from "~/lib/market-client-batch";
 // Only the explicitly marked synthetic review may bypass the server. Real-data
 // requests must pass the server's correction and revocation checks every time.
@@ -27,11 +27,13 @@ export function useMarketResults(
   range: Range,
   amount: string,
 ) {
-  const session = authClient.useSession();
-  const requestScope = session.data?.session.id ?? "guest";
+  const requestScope = useSessionScope();
   const [view, setView] = useState<MarketResponse>({ status: "refreshing" });
   const [attempt, setAttempt] = useState(0);
   const automatic = useRef({ key: "", count: 0 });
+  // Set when a request actually starts, so a cancelled dev double-mount
+  // does not turn the first request into a debounced one.
+  const requestStarted = useRef(false);
   const retryIntent = useRef<{ key: string; nonce: number } | null>(null),
     retryNonce = useRef(0);
   const key = JSON.stringify({
@@ -116,7 +118,11 @@ export function useMarketResults(
       };
     }
     if (cached) reviewCache.delete(key);
+    // The first request for this card starts immediately; later input
+    // changes (range, edits) are still debounced.
+    const delay = requestStarted.current ? 250 : 0;
     const timer = window.setTimeout(() => {
+      requestStarted.current = true;
       setView((previous) =>
         previous.series
           ? { ...previous, status: "refreshing" }
@@ -224,7 +230,7 @@ export function useMarketResults(
           reader?.releaseLock();
         }
       })();
-    }, 250);
+    }, delay);
     return () => {
       window.clearTimeout(timer);
       if (exitTimer !== undefined) window.clearTimeout(exitTimer);
@@ -379,18 +385,178 @@ export function DataStatus({
 export const currency = (text: string) =>
   `${text.startsWith("-") ? "-" : ""}$${text.replace(/^-/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
 export type MarketResult = ReturnType<typeof useMarketResults>;
+export type ComparisonState = { pending: string[]; failed: string[] };
+// Comparison candidates are prefetched in the background so toggling one only
+// shows or hides a line, like the SPY benchmark, instead of reloading the chart.
+const COMPARISON_PREFETCH_LIMIT = 8;
+function ResultProbe({
+  id,
+  portfolios,
+  range,
+  amount,
+  report,
+}: {
+  id: string;
+  portfolios: Portfolio[];
+  range: Range;
+  amount: string;
+  report: (id: string, result: MarketResult) => void;
+}) {
+  const { view, displayPortfolios, displayAmount, retry } = useMarketResults(
+    portfolios,
+    range,
+    amount,
+  );
+  useEffect(() => {
+    report(id, { view, displayPortfolios, displayAmount, retry });
+  }, [id, report, view, displayPortfolios, displayAmount, retry]);
+  return null;
+}
+function sameDates(
+  a: { points: { date: string }[] } | undefined,
+  b: { points: { date: string }[] } | undefined,
+) {
+  return (
+    !!a &&
+    !!b &&
+    a.points.length === b.points.length &&
+    a.points.every((point, i) => point.date === b.points[i]?.date)
+  );
+}
 export function MarketPerformance(props: {
   portfolios: Portfolio[];
+  candidates?: Portfolio[];
   range: Range;
   amount: string;
   spy: boolean;
   dollars?: boolean;
   compact?: boolean;
-  comparisons?: ReactNode;
+  comparisons?: (state: ComparisonState) => ReactNode;
   comparisonColors?: Record<string, string>;
 }) {
-  const result = useMarketResults(props.portfolios, props.range, props.amount);
-  return <MarketPerformanceView {...props} result={result} />;
+  const { portfolios, candidates = [], range, amount, comparisons } = props;
+  const main = portfolios[0];
+  const selected = portfolios.slice(1);
+  const base = useMarketResults(
+    useMemo(() => (main ? [main] : []), [main]),
+    range,
+    amount,
+  );
+  const generation = JSON.stringify([
+    main?.id,
+    main?.holdings.map((h) => [h.ticker, h.weight]),
+    range,
+    amount,
+  ]);
+  const activeGeneration = useRef(generation);
+  activeGeneration.current = generation;
+  const [probes, setProbes] = useState<Record<string, MarketResult>>({});
+  const report = useCallback((id: string, result: MarketResult) => {
+    setProbes((old) => {
+      if (!id.startsWith(activeGeneration.current + "|")) return old;
+      const next: Record<string, MarketResult> = {};
+      for (const [key, value] of Object.entries(old))
+        if (key.startsWith(activeGeneration.current + "|")) next[key] = value;
+      next[id] = result;
+      return next;
+    });
+  }, []);
+  const mainSeries = base.view.series?.find((s) => s.id === main?.id);
+  // Keep a stable order: a probe that moves position remounts and refetches.
+  const prefetchHead = candidates
+    .filter((c) => c.id !== main?.id)
+    .slice(0, COMPARISON_PREFETCH_LIMIT);
+  const prefetch = main
+    ? [
+        ...prefetchHead,
+        ...selected.filter((s) => !prefetchHead.some((c) => c.id === s.id)),
+      ]
+    : [];
+  const pending: string[] = [],
+    failed: string[] = [],
+    merged: {
+      portfolio: Portfolio;
+      series: NonNullable<MarketResponse["series"]>[number];
+    }[] = [];
+  let mismatch = false;
+  for (const c of selected) {
+    const pair = probes[`${generation}|pair:${c.id}`]?.view;
+    const series = pair?.series?.find((s) => s.id === c.id);
+    if (!pair || (!pair.series && pair.status === "refreshing")) {
+      pending.push(c.id);
+      continue;
+    }
+    if (!pair.series || !series) {
+      failed.push(c.id);
+      continue;
+    }
+    // Same shared dates means the pair's main line equals the solo result, so
+    // the comparison line can be overlaid without recomputing the chart.
+    if (
+      !sameDates(
+        pair.series.find((s) => s.id === main?.id),
+        mainSeries,
+      )
+    ) {
+      mismatch = true;
+      continue;
+    }
+    merged.push({ portfolio: c, series });
+  }
+  const fullId = `${generation}|full:${selected.map((c) => c.id).join(",")}`;
+  const needsFull = mismatch && selected.length > 1;
+  const full = needsFull ? probes[fullId] : undefined;
+  const result: MarketResult =
+    mismatch && selected.length === 1
+      ? probes[`${generation}|pair:${selected[0]!.id}`]!
+      : full?.view.series && full.view.status !== "refreshing"
+        ? full
+        : base.view.series && mainSeries
+          ? {
+              ...base,
+              view: {
+                ...base.view,
+                ...(mismatch ? { status: "refreshing" as const } : {}),
+                series: [...base.view.series, ...merged.map((m) => m.series)],
+              },
+              displayPortfolios: [
+                base.displayPortfolios[0] ?? main!,
+                ...merged.map((m) => m.portfolio),
+              ],
+            }
+          : base;
+  return (
+    <>
+      {base.view.series &&
+        mainSeries &&
+        main &&
+        prefetch.map((c) => (
+          <ResultProbe
+            key={`${generation}|pair:${c.id}`}
+            id={`${generation}|pair:${c.id}`}
+            portfolios={[main, c]}
+            range={range}
+            amount={amount}
+            report={report}
+          />
+        ))}
+      {needsFull && (
+        <ResultProbe
+          key={fullId}
+          id={fullId}
+          portfolios={portfolios}
+          range={range}
+          amount={amount}
+          report={report}
+        />
+      )}
+      <MarketPerformanceView
+        {...props}
+        comparisons={comparisons?.({ pending, failed })}
+        result={result}
+      />
+    </>
+  );
 }
 export function MarketPerformanceView({
   portfolios,

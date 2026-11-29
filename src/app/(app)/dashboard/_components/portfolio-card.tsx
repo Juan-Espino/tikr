@@ -48,13 +48,13 @@ export function PortfolioCard({
         view: current.view,
       });
   return (
-    <div className="min-w-0">
+    <div className="h-full min-w-0">
       <button
         type="button"
         onClick={onOpen}
         aria-label={`Open ${p.name}, ${p.holdings.length} assets`}
         aria-describedby={summary}
-        className="border-border bg-card focus-visible:ring-ring flex min-h-[400px] w-full min-w-0 flex-col rounded-xl border p-5 text-left focus-visible:ring-2 md:p-6"
+        className="border-border bg-card focus-visible:ring-ring flex h-full min-h-[400px] w-full min-w-0 flex-col rounded-xl border p-5 text-left focus-visible:ring-2 md:p-6"
       >
         <div className="flex min-h-10 w-full items-center justify-between gap-3">
           <h2 className="min-w-0 truncate text-lg" title={p.name}>
