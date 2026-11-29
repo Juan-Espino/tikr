@@ -10,6 +10,63 @@ import {
   YAxis,
 } from "recharts";
 import { money, type Point } from "~/lib/demo";
+function niceStep(raw: number) {
+  if (!(raw > 0)) return 1;
+  const exponent = 10 ** Math.floor(Math.log10(raw));
+  const fraction = raw / exponent;
+  const nice =
+    fraction <= 1
+      ? 1
+      : fraction <= 2
+        ? 2
+        : fraction <= 2.5
+          ? 2.5
+          : fraction <= 5
+            ? 5
+            : 10;
+  return nice * exponent;
+}
+function niceDomain(low: number, high: number): [number, number] {
+  if (high - low < 1e-9) high = low + 1;
+  const step = niceStep((high - low) / 4);
+  return [Math.floor(low / step) * step, Math.ceil(high / step) * step];
+}
+function niceTicks(low: number, high: number) {
+  const step = niceStep((high - low) / 4);
+  const ticks: number[] = [];
+  for (let v = Math.ceil(low / step) * step; v <= high + step * 1e-6; v += step)
+    ticks.push(Number(v.toPrecision(12)));
+  return ticks;
+}
+// Eases the y range between targets so adding or removing a comparison (or
+// SPY) rescales the chart smoothly instead of jumping.
+function useAnimatedDomain(low: number, high: number): [number, number] {
+  const [domain, setDomain] = useState<[number, number]>([low, high]);
+  const current = useRef(domain);
+  useEffect(() => {
+    const from = current.current;
+    if (from[0] === low && from[1] === high) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      current.current = [low, high];
+      setDomain([low, high]);
+      return;
+    }
+    const started = performance.now();
+    let frame = requestAnimationFrame(function step(now) {
+      const t = Math.min(1, (now - started) / 600);
+      const eased = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+      const next: [number, number] = [
+        from[0] + (low - from[0]) * eased,
+        from[1] + (high - from[1]) * eased,
+      ];
+      current.current = next;
+      setDomain(next);
+      if (t < 1) frame = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [low, high]);
+  return domain;
+}
 export function HistoryChart({
   lines: incomingLines,
   amount,
@@ -99,6 +156,38 @@ export function HistoryChart({
     });
     return row;
   });
+  // Target y range from the lines that stay visible (exiting lines retract
+  // inside the new range). Includes 0, matching the previous automatic axis.
+  let low = 0,
+    high = 0;
+  for (const row of data)
+    lines.forEach((line, j) => {
+      const value = row[`line${j}`];
+      if (line.exiting || typeof value !== "number") return;
+      low = Math.min(low, value);
+      high = Math.max(high, value);
+    });
+  const target = niceDomain(low, high);
+  const domain = useAnimatedDomain(target[0], target[1]);
+  const ticks = niceTicks(domain[0], domain[1]);
+  const formatTick = (n: number) =>
+    dollars
+      ? Math.abs(n) < 1000
+        ? money(n)
+        : `$${(n / 1000).toFixed(1)}k`
+      : `${Math.abs(n) < 1 ? Number(n.toPrecision(2)) : Number(n.toFixed(2))}%`;
+  // Size the axis to its widest label (from the settled range, so it does not
+  // jitter mid-animation) instead of reserving a fixed 60-64px gutter.
+  const axisWidth = Math.max(
+    28,
+    Math.ceil(
+      Math.max(
+        ...niceTicks(target[0], target[1]).map((t) => formatTick(t).length),
+      ) *
+        6 +
+        10,
+    ),
+  );
   return (
     <div
       aria-describedby={id}
@@ -106,15 +195,14 @@ export function HistoryChart({
     >
       <div
         className={
-          compact
-            ? "pointer-events-none h-44 min-h-44 w-full shrink-0"
-            : "h-72 w-full"
+          compact ? "pointer-events-none min-h-44 w-full flex-1" : "h-72 w-full"
         }
       >
         <ResponsiveContainer
           width="100%"
-          height={compact ? 176 : 288}
+          height={compact ? "100%" : 288}
           minWidth={0}
+          minHeight={compact ? 176 : undefined}
         >
           <LineChart
             tabIndex={compact ? -1 : undefined}
@@ -122,7 +210,7 @@ export function HistoryChart({
             data={data}
             margin={
               compact
-                ? { top: 5, right: 0, bottom: 5, left: 0 }
+                ? { top: 5, right: 0, bottom: 0, left: 0 }
                 : { top: 10, right: 8, bottom: 5, left: 0 }
             }
           >
@@ -130,23 +218,23 @@ export function HistoryChart({
             <XAxis
               dataKey="date"
               minTickGap={compact ? 40 : 70}
+              height={compact ? 18 : 22}
               tickFormatter={(date: string) => (compact ? date.slice(5) : date)}
               tick={{ fill: "#a8a29e", fontSize: 10 }}
               tickLine={false}
               axisLine={false}
             />
             <YAxis
-              width={compact ? 60 : 64}
+              type="number"
+              width={axisWidth}
+              domain={domain}
+              ticks={ticks}
+              interval={0}
+              allowDataOverflow
               tick={{ fill: "#a8a29e", fontSize: 10 }}
               tickLine={false}
               axisLine={false}
-              tickFormatter={(n: number) =>
-                dollars
-                  ? Math.abs(n) < 1000
-                    ? money(n)
-                    : `$${(n / 1000).toFixed(1)}k`
-                  : `${Math.abs(n) < 1 ? Number(n.toPrecision(2)) : Number(n.toFixed(2))}%`
-              }
+              tickFormatter={formatTick}
             />
             {!compact && (
               <Tooltip
